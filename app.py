@@ -8,7 +8,6 @@ app.config['TESTING'] = True
 def hello():
     print("Hello, CI/CD World!")
     return "Hello, CI/CD World!"
-    return "Hello, CI/CD World!"
 
 JENKINS_URL = "http://localhost:8080"
 JOB_NAME = "cicd"
