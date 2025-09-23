@@ -12,3 +12,4 @@ def test_hello(client):
     assert rv.status_code == 200
     assert b'Hello, CI/CD World!' in rv.data
     return "Hello, CI/CD World!"
+    
