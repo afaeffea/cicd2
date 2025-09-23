@@ -11,7 +11,7 @@ def hello():
     return "Hello, CI/CD World!"
 
 JENKINS_URL = "http://localhost:8080"
-JOB_NAME = "cicd2"
+JOB_NAME = "cicd"
 USER = "admin"
 TOKEN = "110e19e7a3a2c1a1bf376d36c85e63117a"
 
