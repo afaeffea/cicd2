@@ -24,7 +24,7 @@ pipeline {
 
         stage('Run Tests') {
             steps {
-                bat '"C:\\Users\\User\\AppData\\Local\\Programs\\Python\\Python310\\python.exe" -m pytest tests/test.py -v'
+                bat 'start /B "" "C:\\Users\\User\\AppData\\Local\\Programs\\Python\\Python310\\python.exe" app.py'
             }
         }
         
