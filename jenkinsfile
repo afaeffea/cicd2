@@ -30,8 +30,7 @@ pipeline {
         
         stage('Deploy') {
             steps {
-                bat 'start "" "C:\\Users\\User\\AppData\\Local\\Programs\\Python\\Python310\\Scripts\\waitress-serve.exe" --listen=0.0.0.0:5000 app:app'
-                echo 'http://127.0.0.1:5000 site'           
+                bat 'start "" "C:\\Users\\User\\AppData\\Local\\Programs\\Python\\Python310\\Scripts\\waitress-serve.exe" --listen=0.0.0.0:5000 app:app'          
             }
         }
     }
