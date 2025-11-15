@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_NAME = "yourdockername/nginx-app"
+        IMAGE_NAME = "2246020988/nginx-app"
         IMAGE_TAG = "latest"
     }
 
