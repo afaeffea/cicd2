@@ -41,9 +41,8 @@ pipeline {
 
         stage('Push to Registry') {
             steps {
-                script {
-                    bat "docker login -u 2246020988 -p BQ758af.%%"
-                    bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
+                timeout(time: 5, unit: 'MINUTES') {
+                    bat "docker push ${IMAGE_NAME}:${IMAGE_TAG}"
                 }
             }
         }
