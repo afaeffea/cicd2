@@ -42,7 +42,7 @@ pipeline {
         stage('Push to Registry') {
             steps {
                 script {
-                    bat "docker login -u your_user -p your_password"
+                    bat "docker login -u vadios8111@gmail.com -p BQ758af.%"
                     bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
                 }
             }
