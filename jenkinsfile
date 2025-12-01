@@ -18,8 +18,8 @@ pipeline {
         stage('Verify Files') {
             when {
                 anyOf {
-                    branch 'dev'
-                    branch 'main'
+                    branch pattern: ".*dev"
+                    branch pattern: ".*main"
                 }
             }
             steps {
@@ -27,46 +27,37 @@ pipeline {
             }
         }
 
-
         stage('Build Docker Image') {
-            when { branch 'dev' }
+            when { branch pattern: ".*dev" }
             steps {
-                script {
-                    bat "docker build -t %IMAGE_NAME%:%IMAGE_TAG% ."
-                }
+                bat "docker build -t %IMAGE_NAME%:%IMAGE_TAG% ."
             }
         }
 
         stage('Test Container') {
-            when { branch 'dev' }
+            when { branch pattern: ".*dev" }
             steps {
-                script {
-                    bat "docker run -d --name test-nginx -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                    bat "curl http://localhost:8081"
-                    bat "docker stop test-nginx"
-                    bat "docker rm test-nginx"
-                }
+                bat "docker run -d --name test-nginx -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
+                bat "curl http://localhost:8081"
+                bat "docker stop test-nginx"
+                bat "docker rm test-nginx"
             }
         }
 
         stage('Push to Registry') {
-            when { branch 'dev' }
+            when { branch pattern: ".*dev" }
             steps {
-                script {
-                    bat "docker login -u 2246020988 -p BQ758af.%%"
-                    bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
-                }
+                bat "docker login -u 2246020988 -p BQ758af.%%"
+                bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
             }
         }
 
         stage('Deploy') {
-            when { branch 'main' }
+            when { branch pattern: ".*main" }
             steps {
-                script {
-                    bat "docker stop nginx-app || exit 0"
-                    bat "docker rm nginx-app || exit 0"
-                    bat "docker run -d --name nginx-app -p 80:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                }
+                bat "docker stop nginx-app || exit 0"
+                bat "docker rm nginx-app || exit 0"
+                bat "docker run -d --name nginx-app -p 80:80 %IMAGE_NAME%:%IMAGE_TAG%"
             }
         }
     }
