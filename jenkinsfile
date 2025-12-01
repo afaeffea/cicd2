@@ -2,21 +2,30 @@ pipeline {
     agent any
 
     environment {
+        // Имя образа без тега
         IMAGE_NAME = "2246020988/nginx-app"
-        IMAGE_TAG = "latest"
+        // ID учетной записи Docker Hub, которую вы создадите в Jenkins (см. инструкцию ниже)
+        DOCKER_CRED_ID = "docker-hub-creds" 
     }
 
     stages {
-        
         stage('Checkout') {
             steps {
                 checkout scm
             }
         }
 
-        stage('Verify Files') {
+        stage('Setup Variables') {
             steps {
-                bat 'dir'
+                script {
+                    // Логика: Если ветка main, то тег latest, иначе берем имя ветки (например dev)
+                    if (env.BRANCH_NAME == 'main') {
+                        env.IMAGE_TAG = "latest"
+                    } else {
+                        env.IMAGE_TAG = "dev"
+                    }
+                    echo "Building branch: ${env.BRANCH_NAME} with tag: ${env.IMAGE_TAG}"
+                }
             }
         }
 
@@ -31,8 +40,15 @@ pipeline {
         stage('Test Container') {
             steps {
                 script {
+                    // Используем разные порты для тестов, чтобы не было конфликтов, или удаляем старые
+                    bat "docker stop test-nginx || exit 0"
+                    bat "docker rm test-nginx || exit 0"
+                    
                     bat "docker run -d --name test-nginx -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
+                    // Даем контейнеру пару секунд на старт
+                    sleep 5 
                     bat "curl http://localhost:8081"
+                    
                     bat "docker stop test-nginx"
                     bat "docker rm test-nginx"
                 }
@@ -42,13 +58,21 @@ pipeline {
         stage('Push to Registry') {
             steps {
                 script {
-                    bat "docker login -u 2246020988 -p BQ758af.%%"
-                    bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
+                    // Безопасный вход через Credentials
+                    withCredentials([usernamePassword(credentialsId: env.DOCKER_CRED_ID, usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                        bat "docker login -u %DOCKER_USER% -p %DOCKER_PASS%"
+                        bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
+                        bat "docker logout"
+                    }
                 }
             }
         }
 
-        stage('Deploy') {
+        // Деплой выполняется ТОЛЬКО если это ветка main
+        stage('Deploy to Production') {
+            when {
+                branch 'main'
+            }
             steps {
                 script {
                     bat "docker stop nginx-app || exit 0"
@@ -57,7 +81,20 @@ pipeline {
                 }
             }
         }
-
+        
+        // Опционально: Деплой для DEV ветки на другой порт
+        stage('Deploy to Dev') {
+            when {
+                branch 'dev'
+            }
+            steps {
+                script {
+                    bat "docker stop nginx-app-dev || exit 0"
+                    bat "docker rm nginx-app-dev || exit 0"
+                    bat "docker run -d --name nginx-app-dev -p 8082:80 %IMAGE_NAME%:%IMAGE_TAG%"
+                }
+            }
+        }
     }
 
     post {
@@ -65,7 +102,7 @@ pipeline {
             echo 'Pipeline completed'
         }
         success {
-            echo 'Build succeeded!'
+            echo "Build succeeded for branch ${env.BRANCH_NAME}!"
         }
         failure {
             echo 'Build failed!'
