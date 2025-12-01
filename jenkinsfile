@@ -3,26 +3,20 @@ pipeline {
 
     environment {
         IMAGE_NAME = "2246020988/nginx-app"
-        DOCKER_CRED_ID = "docker-hub-creds" 
+        IMAGE_TAG = "latest"
     }
 
     stages {
+        
         stage('Checkout') {
             steps {
                 checkout scm
             }
         }
 
-        stage('Setup Variables') {
+        stage('Verify Files') {
             steps {
-                script {
-                    if (env.BRANCH_NAME == 'main') {
-                        env.IMAGE_TAG = "latest"
-                    } else {
-                        env.IMAGE_TAG = "dev"
-                    }
-                    echo "Building branch: ${env.BRANCH_NAME} with tag: ${env.IMAGE_TAG}"
-                }
+                bat 'dir'
             }
         }
 
@@ -37,13 +31,8 @@ pipeline {
         stage('Test Container') {
             steps {
                 script {
-                    bat "docker stop test-nginx || exit 0"
-                    bat "docker rm test-nginx || exit 0"
-                    
                     bat "docker run -d --name test-nginx -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                    sleep 5 
                     bat "curl http://localhost:8081"
-                    
                     bat "docker stop test-nginx"
                     bat "docker rm test-nginx"
                 }
@@ -53,19 +42,13 @@ pipeline {
         stage('Push to Registry') {
             steps {
                 script {
-                    withCredentials([usernamePassword(credentialsId: env.DOCKER_CRED_ID, usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
-                        bat "docker login -u %DOCKER_USER% -p %DOCKER_PASS%"
-                        bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
-                        bat "docker logout"
-                    }
+                    bat "docker login -u 2246020988 -p BQ758af.%%"
+                    bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
                 }
             }
         }
 
-        stage('Deploy to Production') {
-            when {
-                branch 'main'
-            }
+        stage('Deploy') {
             steps {
                 script {
                     bat "docker stop nginx-app || exit 0"
@@ -74,20 +57,7 @@ pipeline {
                 }
             }
         }
-        
-        
-        stage('Deploy to Dev') {
-            when {
-                branch 'dev'
-            }
-            steps {
-                script {
-                    bat "docker stop nginx-app-dev || exit 0"
-                    bat "docker rm nginx-app-dev || exit 0"
-                    bat "docker run -d --name nginx-app-dev -p 8082:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                }
-            }
-        }
+
     }
 
     post {
@@ -95,7 +65,7 @@ pipeline {
             echo 'Pipeline completed'
         }
         success {
-            echo "Build succeeded for branch ${env.BRANCH_NAME}!"
+            echo 'Build succeeded!'
         }
         failure {
             echo 'Build failed!'
