@@ -2,9 +2,7 @@ pipeline {
     agent any
 
     environment {
-        // Имя образа без тега
         IMAGE_NAME = "2246020988/nginx-app"
-        // ID учетной записи Docker Hub, которую вы создадите в Jenkins (см. инструкцию ниже)
         DOCKER_CRED_ID = "docker-hub-creds" 
     }
 
@@ -18,7 +16,6 @@ pipeline {
         stage('Setup Variables') {
             steps {
                 script {
-                    // Логика: Если ветка main, то тег latest, иначе берем имя ветки (например dev)
                     if (env.BRANCH_NAME == 'main') {
                         env.IMAGE_TAG = "latest"
                     } else {
@@ -40,12 +37,10 @@ pipeline {
         stage('Test Container') {
             steps {
                 script {
-                    // Используем разные порты для тестов, чтобы не было конфликтов, или удаляем старые
                     bat "docker stop test-nginx || exit 0"
                     bat "docker rm test-nginx || exit 0"
                     
                     bat "docker run -d --name test-nginx -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                    // Даем контейнеру пару секунд на старт
                     sleep 5 
                     bat "curl http://localhost:8081"
                     
@@ -58,7 +53,6 @@ pipeline {
         stage('Push to Registry') {
             steps {
                 script {
-                    // Безопасный вход через Credentials
                     withCredentials([usernamePassword(credentialsId: env.DOCKER_CRED_ID, usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                         bat "docker login -u %DOCKER_USER% -p %DOCKER_PASS%"
                         bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
@@ -68,7 +62,6 @@ pipeline {
             }
         }
 
-        // Деплой выполняется ТОЛЬКО если это ветка main
         stage('Deploy to Production') {
             when {
                 branch 'main'
@@ -82,7 +75,6 @@ pipeline {
             }
         }
         
-        // Опционально: Деплой для DEV ветки на другой порт
         stage('Deploy to Dev') {
             when {
                 branch 'dev'
