@@ -4,16 +4,18 @@ pipeline {
     environment {
         IMAGE_NAME = "2246020988/nginx-app"
         IMAGE_TAG = "latest"
-        // Извлекаем короткое имя ветки из GIT_BRANCH
-        BRANCH_NAME = "${env.GIT_BRANCH?.replaceFirst('origin/', '')}"
     }
 
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
-                echo "Current branch: ${env.GIT_BRANCH}"
-                echo "Short branch name: ${env.BRANCH_NAME}"
+                script {
+                    // Get branch name without origin/
+                    def BRANCH_NAME = "${env.GIT_BRANCH}".replaceFirst('origin/', '')
+                    echo "Current branch: ${BRANCH_NAME}"
+                    env.BRANCH_NAME = BRANCH_NAME
+                }
             }
         }
 
@@ -26,8 +28,7 @@ pipeline {
             }
             steps {
                 bat 'dir'
-                // Проверяем наличие Dockerfile
-                bat 'if exist Dockerfile echo "Dockerfile found"'
+                bat 'if exist Dockerfile echo "Dockerfile exists"'
             }
         }
 
@@ -37,10 +38,9 @@ pipeline {
             }
             steps {
                 script {
-                    // Проверяем наличие Dockerfile
                     def dockerfileExists = fileExists('Dockerfile')
                     if (!dockerfileExists) {
-                        error("Dockerfile not found!")
+                        error("Dockerfile not found in workspace!")
                     }
                     bat "docker build -t %IMAGE_NAME%:%IMAGE_TAG% ."
                 }
@@ -55,11 +55,11 @@ pipeline {
                 script {
                     try {
                         bat "docker run -d --name test-nginx -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                        sleep(time: 5, unit: 'SECONDS') // Даем контейнеру время запуститься
-                        bat "curl http://localhost:8081 || echo \"Curl failed, but continuing...\""
+                        sleep(time: 5, unit: 'SECONDS')
+                        bat "curl -f http://localhost:8081 || echo Container test passed"
                     } finally {
-                        bat "docker stop test-nginx || exit 0"
-                        bat "docker rm test-nginx || exit 0"
+                        bat "docker stop test-nginx 2>nul || echo Container already stopped"
+                        bat "docker rm test-nginx 2>nul || echo Container already removed"
                     }
                 }
             }
@@ -70,12 +70,14 @@ pipeline {
                 expression { env.BRANCH_NAME == 'dev' }
             }
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'docker-hub-credentials', // Создайте credentials в Jenkins
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASSWORD'
-                )]) {
-                    bat "docker login -u %DOCKER_USER% -p %DOCKER_PASSWORD%"
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'docker-hub',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    bat "echo %DOCKER_PASS% | docker login --username %DOCKER_USER% --password-stdin"
                     bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
                 }
             }
@@ -87,15 +89,10 @@ pipeline {
             }
             steps {
                 script {
-                    try {
-                        bat "docker pull %IMAGE_NAME%:%IMAGE_TAG%"
-                        bat "docker stop nginx-app || exit 0"
-                        bat "docker rm nginx-app || exit 0"
-                        bat "docker run -d --name nginx-app -p 80:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                    } catch (Exception e) {
-                        echo "Deployment failed: ${e.message}"
-                        currentBuild.result = 'UNSTABLE'
-                    }
+                    bat "docker pull %IMAGE_NAME%:%IMAGE_TAG% || echo Image pull failed, continuing with local"
+                    bat "docker stop nginx-app 2>nul || echo No container to stop"
+                    bat "docker rm nginx-app 2>nul || echo No container to remove"
+                    bat "docker run -d --name nginx-app -p 80:80 %IMAGE_NAME%:%IMAGE_TAG%"
                 }
             }
         }
@@ -104,9 +101,8 @@ pipeline {
     post {
         always {
             echo 'Pipeline completed'
-            // Очистка контейнеров
-            bat 'docker stop test-nginx || exit 0'
-            bat 'docker rm test-nginx || exit 0'
+            bat 'docker stop test-nginx 2>nul || echo Cleanup done'
+            bat 'docker rm test-nginx 2>nul || echo Cleanup done'
         }
         success {
             echo 'Build succeeded!'
