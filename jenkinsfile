@@ -2,9 +2,7 @@ pipeline {
     agent any
 
     environment {
-        // Базовое имя образа
         IMAGE_NAME = "2246020988/nginx-app"
-        // ID кредов, которые мы создали в Jenkins
         DOCKER_CREDS = credentials('docker-hub-creds') 
     }
 
@@ -19,22 +17,14 @@ pipeline {
         stage('Determine Configuration') {
             steps {
                 script {
-                    // Логика Git Flow
                     if (env.BRANCH_NAME == 'main') {
-                        // Для main ставим тег latest и используем 80 порт
                         env.IMAGE_TAG = "latest"
                         env.APP_PORT = "80"
                         env.CONTAINER_NAME = "nginx-app-prod"
                     } else if (env.BRANCH_NAME == 'dev') {
-                        // Для dev ставим тег dev-номер_сборки и порт 8082 (чтобы не мешать проду)
                         env.IMAGE_TAG = "dev-${env.BUILD_NUMBER}"
                         env.APP_PORT = "8082"
                         env.CONTAINER_NAME = "nginx-app-dev"
-                    } else {
-                        // Для других веток
-                        env.IMAGE_TAG = "feature-${env.BUILD_NUMBER}"
-                        env.APP_PORT = "8083"
-                        env.CONTAINER_NAME = "nginx-app-feature"
                     }
                     echo "Building branch: ${env.BRANCH_NAME} with tag: ${env.IMAGE_TAG}"
                 }
@@ -58,15 +48,12 @@ pipeline {
         stage('Test Container') {
             steps {
                 script {
-                    // Используем уникальное имя для тестов, чтобы избежать конфликтов
                     def testName = "test-nginx-${env.BUILD_NUMBER}"
                     try {
                         bat "docker run -d --name %testName% -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                        // Небольшая пауза, чтобы контейнер успел подняться
                         sleep 5
                         bat "curl http://localhost:8081"
                     } finally {
-                        // Гарантированно удаляем тестовый контейнер даже если тест упал
                         bat "docker stop %testName% || exit 0"
                         bat "docker rm %testName% || exit 0"
                     }
@@ -77,7 +64,6 @@ pipeline {
         stage('Push to Registry') {
             steps {
                 script {
-                    // Безопасный логин через переменные среды Jenkins
                     bat "docker login -u %DOCKER_CREDS_USR% -p %DOCKER_CREDS_PSW%"
                     bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
                 }
@@ -89,11 +75,9 @@ pipeline {
                 script {
                     echo "Deploying to port %APP_PORT% as container %CONTAINER_NAME%"
                     
-                    // Очистка старого контейнера конкретной ветки
                     bat "docker stop %CONTAINER_NAME% || exit 0"
                     bat "docker rm %CONTAINER_NAME% || exit 0"
                     
-                    // Запуск нового
                     bat "docker run -d --name %CONTAINER_NAME% -p %APP_PORT%:80 %IMAGE_NAME%:%IMAGE_TAG%"
                 }
             }
