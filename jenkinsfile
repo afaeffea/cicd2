@@ -3,67 +3,97 @@ pipeline {
 
     environment {
         IMAGE_NAME = "2246020988/nginx-app"
-        IMAGE_TAG = "latest"
+        DOCKER_CREDS = credentials('docker-hub-creds') 
     }
 
     stages {
-
+        
         stage('Checkout') {
             steps {
                 checkout scm
-                echo "Current branch: ${env.GIT_BRANCH}"
+            }
+        }
+
+        stage('Determine Configuration') {
+            steps {
+                script {
+                    if (env.BRANCH_NAME == 'main') {
+                        env.IMAGE_TAG = "latest"
+                        env.APP_PORT = "80"
+                        env.CONTAINER_NAME = "nginx-app-prod"
+                    } else if (env.BRANCH_NAME == 'dev') {
+                        env.IMAGE_TAG = "dev-${env.BUILD_NUMBER}"
+                        env.APP_PORT = "8082"
+                        env.CONTAINER_NAME = "nginx-app-dev"
+                    }
+                    echo "Building branch: ${env.BRANCH_NAME} with tag: ${env.IMAGE_TAG}"
+                }
+            }
+        }
+
+        stage('Verify Files') {
+            steps {
+                bat 'dir'
             }
         }
 
         stage('Build Docker Image') {
-            when {
-                branch 'dev'
-            }
             steps {
-                bat "docker build -t %IMAGE_NAME%:%IMAGE_TAG% ."
+                script {
+                    bat "docker build -t %IMAGE_NAME%:%IMAGE_TAG% ."
+                }
             }
         }
 
         stage('Test Container') {
-            when {
-                branch 'dev'
-            }
             steps {
-                bat "docker run -d --name test-nginx -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
-                bat "curl http://localhost:8081"
-                bat "docker stop test-nginx"
-                bat "docker rm test-nginx"
+                script {
+                    def testName = "test-nginx-${env.BUILD_NUMBER}"
+                    try {
+                        bat "docker run -d --name %testName% -p 8081:80 %IMAGE_NAME%:%IMAGE_TAG%"
+                        sleep 5
+                        bat "curl http://localhost:8081"
+                    } finally {
+                        bat "docker stop %testName% || exit 0"
+                        bat "docker rm %testName% || exit 0"
+                    }
+                }
             }
         }
 
         stage('Push to Registry') {
-            when {
-                branch 'dev'
-            }
             steps {
-                bat "docker login -u 2246020988 -p BQ758af.%%"
-                bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
+                script {
+                    bat "docker login -u %DOCKER_CREDS_USR% -p %DOCKER_CREDS_PSW%"
+                    bat "docker push %IMAGE_NAME%:%IMAGE_TAG%"
+                }
             }
         }
 
-        stage('Deploy to Production') {
-            when {
-                branch 'main'
-            }
+        stage('Deploy') {
             steps {
-                bat "docker stop nginx-app || true"
-                bat "docker rm nginx-app || true"
-                bat "docker run -d --name nginx-app -p 80:80 %IMAGE_NAME%:%IMAGE_TAG%"
+                script {
+                    echo "Deploying to port %APP_PORT% as container %CONTAINER_NAME%"
+                    
+                    bat "docker stop %CONTAINER_NAME% || exit 0"
+                    bat "docker rm %CONTAINER_NAME% || exit 0"
+                    
+                    bat "docker run -d --name %CONTAINER_NAME% -p %APP_PORT%:80 %IMAGE_NAME%:%IMAGE_TAG%"
+                }
             }
         }
     }
 
     post {
+        always {
+            echo "Pipeline for ${env.BRANCH_NAME} completed"
+            bat "docker logout"
+        }
         success {
-            echo "Pipeline finished successfully"
+            echo 'Build succeeded!'
         }
         failure {
-            echo "Pipeline failed"
+            echo 'Build failed!'
         }
     }
 }
